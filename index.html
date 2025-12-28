@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Each day a new Lichtenberg Figure</title>
+    <style>
+        :root {
+            --bg: radial-gradient(circle at 20% 20%, #0f172a, #020617 50%);
+            --card: rgba(255, 255, 255, 0.04);
+            --text: #e2e8f0;
+            --accent: #67e8f9;
+            --border: rgba(255, 255, 255, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 20px 12px 40px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 960px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px 20px;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+        }
+
+        h1 {
+            text-align: center;
+            margin: 0 0 20px;
+            letter-spacing: 0.5px;
+        }
+
+        .stats {
+            text-align: center;
+            margin: 10px auto 0;
+            color: #333;
+        }
+
+        .canvas-wrapper {
+            display: flex;
+            justify-content: center;
+            margin-top: 10px;
+        }
+
+        canvas {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            max-width: 100%;
+            height: auto;
+            background: #000;
+        }
+
+        .download-actions {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background-color: var(--accent);
+            color: #041121;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+
+        button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 20px rgba(103, 232, 249, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+            box-shadow: none;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 18px 14px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Each day a new Lichtenberg Figure</h1>
+
+        <div class="stats" id="stats">
+            <p>Generating...</p>
+        </div>
+
+        <div class="canvas-wrapper">
+            <canvas id="canvas" width="800" height="600"></canvas>
+        </div>
+
+        <div class="download-actions">
+            <button onclick="downloadPNG()">Download PNG</button>
+            <button onclick="downloadSVG()">Download SVG</button>
+        </div>
+
+        <script src="JS/rstar_tree.js"></script>
+        <script src="JS/lichtenberg.js"></script>
+
+        <script>
+            let treeResult = null;
+            let isDebug = false;
+            let latestToCanvas = null;
+            let lastElapsedMs = 0;
+            const todaySeed = parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''), 10);
+            const defaults = {
+                maxIterations: 10000,
+                stepSize: 0.05,
+                seed: todaySeed,
+            };
+
+            function generateTree() {
+                const { maxIterations, stepSize, seed } = defaults;
+                updateStats(`Generating with ${maxIterations} iterations (seed: ${seed})...`);
+                const start = performance.now();
+                setTimeout(() => {
+                    treeResult = makeTree([0.0, -1.0], stepSize, seed, maxIterations);
+                    visualizeTree(treeResult);
+                    lastElapsedMs = performance.now() - start;
+                    if (isDebug) {
+                        const ms = lastElapsedMs.toFixed(0);
+                        updateStats(`Tree generated in ${ms} ms: ${treeResult.vs().length} vertices, ${treeResult.es().length} edges (seed: ${seed})`);
+                    }
+                }, 50);
+            }
+
+            function set_seed(newSeed) {
+                const parsed = parseInt(newSeed, 10);
+                if (Number.isNaN(parsed)) {
+                    console.warn('set_seed expects a number; ignoring.', newSeed);
+                    return;
+                }
+                defaults.seed = parsed;
+                generateTree();
+            }
+
+            window.set_seed = set_seed;
+
+            function updateStats(message) {
+                if (!isDebug) return;
+                document.getElementById('stats').innerHTML = `<p>${message}</p>`;
+            }
+
+            let lastCanvasMetrics = { width: 800, height: 600, dpr: 1 };
+
+            function resizeCanvas() {
+                const canvas = document.getElementById('canvas');
+                const maxWidth = 900;
+                const targetWidth = Math.min(window.innerWidth * 0.9, maxWidth);
+                const targetHeight = targetWidth * 0.75;
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = targetWidth * dpr;
+                canvas.height = targetHeight * dpr;
+                canvas.style.width = `${targetWidth}px`;
+                canvas.style.height = `${targetHeight}px`;
+                lastCanvasMetrics = { width: targetWidth, height: targetHeight, dpr };
+                return lastCanvasMetrics;
+            }
+
+            function visualizeTree(tree) {
+                const canvas = document.getElementById('canvas');
+                const { width, height, dpr } = resizeCanvas();
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                ctx.clearRect(0, 0, width, height);
+                ctx.fillStyle = 'black';
+                ctx.fillRect(0, 0, width, height);
+
+                const xmin = FRAME[0], xmax = FRAME[1], ymin = FRAME[2], ymax = FRAME[3];
+                const spanX = xmax - xmin;
+                const spanY = ymax - ymin;
+                const scale = Math.min(width / spanX, height / spanY);
+                const cx = (xmin + xmax) / 2;
+                const cy = (ymin + ymax) / 2;
+                const toCanvas = (pos) => {
+                    const x = (pos[0] - cx) * scale + width / 2;
+                    const y = height / 2 - (pos[1] - cy) * scale;
+                    return [x, y];
+                };
+                latestToCanvas = toCanvas;
+
+                ctx.strokeStyle = 'cyan';
+                const normalizationFactor = 5;
+
+                const edges = tree.es();
+                for (const edge of edges) {
+                    const [sx, sy] = toCanvas(edge.source.pos);
+                    const [tx, ty] = toCanvas(edge.target.pos);
+                    const height = tree.getMaxHeight(edge.target);
+                    const lineWidth = 0.3 + Math.pow(height, 0.8) / normalizationFactor;
+                    ctx.lineWidth = lineWidth;
+
+                    ctx.beginPath();
+                    ctx.moveTo(sx, sy);
+                    ctx.lineTo(tx, ty);
+                    ctx.stroke();
+                }
+            }
+
+            function downloadPNG() {
+                if (!treeResult) {
+                    console.warn('Tree not ready yet');
+                    return;
+                }
+                const canvas = document.getElementById('canvas');
+                const link = document.createElement('a');
+                link.download = `lichtenberg_${defaults.seed}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            }
+
+            function downloadSVG() {
+                if (!treeResult || !latestToCanvas) {
+                    console.warn('Tree not ready yet');
+                    return;
+                }
+                const canvas = document.getElementById('canvas');
+                const edges = treeResult.es();
+                const normalizationFactor = 5;
+                const svgParts = [];
+                svgParts.push(
+                    `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}">`
+                );
+                svgParts.push(`<rect width="100%" height="100%" fill="black" />`);
+                for (const edge of edges) {
+                    const [sx, sy] = latestToCanvas(edge.source.pos);
+                    const [tx, ty] = latestToCanvas(edge.target.pos);
+                    const height = treeResult.getMaxHeight(edge.target);
+                    const lineWidth = 0.9 + Math.pow(height, 0.8) / normalizationFactor;
+                    svgParts.push(
+                        `<line x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="cyan" stroke-width="${lineWidth}" stroke-linecap="round" />`
+                    );
+                }
+                svgParts.push(`</svg>`);
+                const blob = new Blob(svgParts, { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `lichtenberg_${defaults.seed}.svg`;
+                link.click();
+                URL.revokeObjectURL(url);
+            }
+
+            window.addEventListener('DOMContentLoaded', () => {
+                const params = new URLSearchParams(window.location.search);
+                isDebug = params.has('debug');
+                const statsEl = document.getElementById('stats');
+                if (isDebug) {
+                    statsEl.style.display = 'block';
+                } else {
+                    statsEl.style.display = 'none';
+                }
+                window.addEventListener('resize', () => {
+                    if (treeResult) {
+                        visualizeTree(treeResult);
+                    } else {
+                        resizeCanvas();
+                    }
+                });
+                generateTree();
+            });
+        </script>
+</body>
+
+</html>

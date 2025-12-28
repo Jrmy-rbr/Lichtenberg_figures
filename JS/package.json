@@ -1,0 +1,22 @@
+{
+  "name": "lichtenberg-figures",
+  "version": "1.0.0",
+  "description": "JavaScript implementation of Lichtenberg figures generation using tree growth algorithms",
+  "main": "index.html",
+  "scripts": {
+    "start": "open index.html",
+    "build": "echo 'Build complete - copy files to your web server'"
+  },
+  "keywords": [
+    "lichtenberg",
+    "fractals",
+    "tree-growth",
+    "spatial-indexing",
+    "r-tree"
+  ],
+  "author": "Lichtenberg Figures Generator",
+  "license": "GPLv3",
+  "dependencies": {
+    "test": "echo 'Error: no test specified' && exit 1"
+  }
+}
